@@ -1,0 +1,11 @@
+# 統一換行符號設定
+* text=auto
+
+# Windows 批次檔保留 CRLF
+*.bat text eol=crlf
+
+# Shell 腳本使用 LF
+*.sh text eol=lf
+
+# Python 使用 LF
+*.py text eol=lf
