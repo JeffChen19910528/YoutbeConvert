@@ -98,18 +98,32 @@ bash build_unix.sh
 
 ```
 youtbeConvert/
-├── app.py                # 主程式
-├── app.spec              # PyInstaller 打包設定
-├── requirements.txt      # Python 套件清單
-├── install.bat           # 一鍵安裝腳本
-├── build_windows.bat     # Windows 打包腳本
-├── build_unix.sh         # macOS / Linux 打包腳本
-├── 啟動.bat              # 啟動程式（需 Python）
-├── README.md             # 本說明文件
-└── .claude/
-    └── commands/
-        ├── setup-env.md  # 環境建置 Skill
-        └── build-exe.md  # 打包執行檔 Skill
+├── app.py                    # 進入點（供 啟動.bat / PyInstaller 使用）
+├── ytdownloader/              # 主程式套件
+│   ├── main.py                # 啟動流程：安裝依賴 → 建立下載器 → 啟動 UI
+│   ├── ui.py                  # Tkinter 圖形介面
+│   ├── downloader.py          # 下載邏輯核心（不依賴 UI，可獨立測試）
+│   ├── ffmpeg_utils.py        # 套件安裝檢查、ffmpeg 路徑解析
+│   ├── constants.py           # 格式／畫質等共用常數
+│   └── theme.py                # UI 顏色主題
+├── tests/                     # 單元測試（pytest）
+│   └── test_downloader.py
+├── app.spec                  # PyInstaller 打包設定
+├── requirements.txt           # Python 套件清單
+├── install.bat                # 一鍵安裝腳本
+├── build_windows.bat          # Windows 打包腳本
+├── build_unix.sh              # macOS / Linux 打包腳本
+├── 啟動.bat                   # 啟動程式（需 Python）
+└── README.md                  # 本說明文件
+```
+
+各模組職責單一、彼此低耦合：`downloader.py` 不匯入任何 UI 相關套件，因此可在無圖形介面環境下被測試與重複使用；`ui.py` 透過建構子注入 `VideoDownloader`，不直接處理 yt-dlp 細節。
+
+### 執行測試
+
+```bash
+pip install pytest
+python -m pytest tests/ -v
 ```
 
 ---

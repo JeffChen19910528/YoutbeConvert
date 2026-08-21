@@ -10,6 +10,7 @@ __pycache__/
 *.egg-info/
 .eggs/
 *.egg
+.pytest_cache/
 
 # 虛擬環境
 .venv/

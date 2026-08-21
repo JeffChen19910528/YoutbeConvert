@@ -1,0 +1,10 @@
+"""UI 顏色主題常數。"""
+
+BG = "#1e1e2e"
+SURFACE = "#2a2a3d"
+ACCENT = "#7c6af7"
+ACCENT_HV = "#9b8dff"
+TEXT = "#e0e0f0"
+SUBTEXT = "#9090aa"
+SUCCESS = "#50fa7b"
+ERROR = "#ff5555"
