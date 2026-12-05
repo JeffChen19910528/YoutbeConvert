@@ -1,20 +1,26 @@
 """Tkinter 圖形介面。"""
 
 import os
-import threading
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from . import theme
 from .constants import (
     APP_TITLE,
+    CLOSE_TIMEOUT_SECONDS,
     FORMAT_MP3,
     FORMAT_OPTIONS,
     QUALITY_BEST,
     QUALITY_DISABLED,
     QUALITY_OPTIONS,
+    UI_POLL_MS,
 )
 from .downloader import VideoDownloader
+from .job import DownloadJob, DownloadRequest, Progress, describe_progress
+
+_DOWNLOAD_TEXT = "⬇  開始下載"
+_CANCEL_TEXT = "✕  取消下載"
 
 
 class YoutubeConverterApp(tk.Tk):
@@ -27,10 +33,12 @@ class YoutubeConverterApp(tk.Tk):
         self.resizable(False, False)
         self.configure(bg=theme.BG)
 
-        self._download_thread: threading.Thread | None = None
+        self._job: DownloadJob | None = None
+        self._shown_progress: Progress | None = None
         self._output_dir = os.path.expanduser("~/Downloads")
 
         self._build_ui()
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     # ── UI 建構 ───────────────────────────────────────────
 
@@ -112,8 +120,8 @@ class YoutubeConverterApp(tk.Tk):
                   ).pack(side="left", padx=(8, 0))
 
     def _build_download_section(self):
-        self.dl_btn = tk.Button(self, text="⬇  開始下載",
-                                 command=self._start_download,
+        self.dl_btn = tk.Button(self, text=_DOWNLOAD_TEXT,
+                                 command=self._on_download_button,
                                  bg=theme.ACCENT, fg="white",
                                  font=("Segoe UI", 12, "bold"),
                                  relief="flat", bd=0, pady=12, cursor="hand2",
@@ -161,68 +169,95 @@ class YoutubeConverterApp(tk.Tk):
             self._output_dir = d
             self.dir_label.config(text=d)
 
+    def _on_download_button(self):
+        if self._job:
+            self._cancel_download()
+        else:
+            self._start_download()
+
     def _start_download(self):
         url = self.url_var.get().strip()
         if not url:
             messagebox.showwarning("提示", "請輸入影片網址")
             return
-        if self._download_thread and self._download_thread.is_alive():
-            messagebox.showinfo("提示", "下載中，請稍候...")
-            return
 
-        self.dl_btn.config(state="disabled", text="下載中...")
+        # Tk 變數只在主執行緒讀取，工作拿到的是不可變快照
+        request = DownloadRequest(url, self.fmt_var.get(), self.qual_var.get(), self._output_dir)
+        self._job = DownloadJob(self._downloader, request)
+        self._shown_progress = None
+
+        self.dl_btn.config(text=_CANCEL_TEXT)
         self.progress_var.set(0)
         self._set_status("正在取得影片資訊...", theme.SUBTEXT)
 
-        self._download_thread = threading.Thread(
-            target=self._run_download, args=(url,), daemon=True)
-        self._download_thread.start()
+        self._job.start()
+        self.after(UI_POLL_MS, self._poll_job)
 
-    # ── 下載執行（背景執行緒） ───────────────────────────
+    def _cancel_download(self):
+        self._job.cancel()
+        self.dl_btn.config(state="disabled", text="取消中...")
+        self._set_status("正在取消下載...", theme.SUBTEXT)
 
-    def _run_download(self, url: str):
-        import yt_dlp
+    # ── 進度輪詢（主執行緒） ─────────────────────────────
 
-        try:
-            self._downloader.download(
-                url=url,
-                fmt=self.fmt_var.get(),
-                quality=self.qual_var.get(),
-                output_dir=self._output_dir,
-                progress_hook=self._progress_hook,
-            )
-            self.after(0, self._on_success)
-        except yt_dlp.utils.DownloadError as e:
-            self.after(0, self._on_error, str(e))
-        except Exception as e:
-            self.after(0, self._on_error, str(e))
+    def _poll_job(self):
+        job = self._job
+        if job is None:
+            return
+        if job.done:
+            self._finish_job(job)
+            return
+        progress = job.progress
+        if progress is not self._shown_progress and not job.cancelled:
+            self._show_progress(progress)
+        self.after(UI_POLL_MS, self._poll_job)
 
-    def _progress_hook(self, d: dict):
-        status = d.get("status")
-        if status == "downloading":
-            total = d.get("total_bytes") or d.get("total_bytes_estimate", 0)
-            downloaded = d.get("downloaded_bytes", 0)
-            speed = d.get("_speed_str", "")
-            eta = d.get("_eta_str", "")
-            if total:
-                pct = downloaded / total * 100
-                self.after(0, self.progress_var.set, pct)
-            info = f"下載中... {d.get('_percent_str', '').strip()}  速度：{speed}  剩餘：{eta}"
-            self.after(0, self._set_status, info, theme.SUBTEXT)
-        elif status == "finished":
-            self.after(0, self.progress_var.set, 100)
-            self.after(0, self._set_status, "後處理中（合併 / 轉換）...", theme.SUBTEXT)
+    def _show_progress(self, progress: Progress):
+        self._shown_progress = progress
+        if progress.percent is not None:
+            self.progress_var.set(progress.percent)
+        self._set_status(describe_progress(progress), theme.SUBTEXT)
 
-    def _on_success(self):
-        self._set_status(f"下載完成！檔案已儲存至：{self._output_dir}", theme.SUCCESS)
-        self.dl_btn.config(state="normal", text="⬇  開始下載")
-        messagebox.showinfo("完成", f"下載成功！\n儲存位置：{self._output_dir}")
+    def _finish_job(self, job: DownloadJob):
+        self._job = None
+        self.dl_btn.config(state="normal", text=_DOWNLOAD_TEXT)
+        if job.cancelled:
+            self.progress_var.set(0)
+            self._set_status("已取消下載", theme.SUBTEXT)
+        elif job.error:
+            self._on_error(job.error)
+        else:
+            self._on_success(job.request.output_dir)
+
+    def _on_success(self, output_dir: str):
+        self.progress_var.set(100)
+        self._set_status(f"下載完成！檔案已儲存至：{output_dir}", theme.SUCCESS)
+        messagebox.showinfo("完成", f"下載成功！\n儲存位置：{output_dir}")
 
     def _on_error(self, msg: str):
-        short = msg.split("\n")[0][:120]
-        self._set_status(f"錯誤：{short}", theme.ERROR)
-        self.dl_btn.config(state="normal", text="⬇  開始下載")
-        messagebox.showerror("下載失敗", f"發生錯誤：\n{short}\n\n請確認網址正確，且已安裝 ffmpeg。")
+        self._set_status(f"錯誤：{msg}", theme.ERROR)
+        messagebox.showerror("下載失敗", f"發生錯誤：\n{msg}\n\n請確認網址正確，且 yt-dlp 為最新版本。")
+
+    # ── 關閉視窗 ─────────────────────────────────────────
+
+    def _on_close(self):
+        if self._job is None:
+            self.destroy()
+            return
+        if not messagebox.askyesno("確認", "下載尚未完成，確定要取消並關閉嗎？"):
+            return
+        job = self._job
+        if job is None:  # 詢問期間工作剛好結束
+            self.destroy()
+            return
+        self._cancel_download()
+        self._close_when_stopped(job, time.monotonic() + CLOSE_TIMEOUT_SECONDS)
+
+    def _close_when_stopped(self, job: DownloadJob, deadline: float):
+        if job.done or time.monotonic() >= deadline:
+            self.destroy()
+        else:
+            self.after(UI_POLL_MS, self._close_when_stopped, job, deadline)
 
     def _set_status(self, text: str, color: str = theme.SUBTEXT):
         self.status_var.set(text)

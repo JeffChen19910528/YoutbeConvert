@@ -1,11 +1,10 @@
-import os
-
 import pytest
 
 from ytdownloader.constants import (
     FORMAT_MKV,
     FORMAT_MP3,
     FORMAT_MP4,
+    MAX_PLAYLIST_ITEMS,
     QUALITY_BEST,
 )
 from ytdownloader.downloader import build_ydl_opts
@@ -23,7 +22,7 @@ def test_mp3_options_use_audio_extraction():
     assert opts["postprocessors"][0]["preferredcodec"] == "mp3"
     assert "merge_output_format" not in opts
     assert opts["ffmpeg_location"] == FFMPEG
-    assert opts["outtmpl"] == os.path.join(OUTPUT_DIR, "%(title)s.%(ext)s")
+    assert opts["paths"] == {"home": OUTPUT_DIR}
 
 
 def test_mkv_options_merge_to_mkv():
@@ -59,3 +58,13 @@ def test_progress_hook_is_registered_when_provided():
 def test_progress_hooks_empty_when_not_provided():
     opts = build_ydl_opts(FORMAT_MP4, QUALITY_BEST, OUTPUT_DIR, FFMPEG)
     assert opts["progress_hooks"] == []
+
+
+@pytest.mark.parametrize("fmt", [FORMAT_MP4, FORMAT_MP3, FORMAT_MKV])
+def test_safety_limits_apply_to_every_format(fmt):
+    opts = build_ydl_opts(fmt, QUALITY_BEST, "C:/100%(id)s", FFMPEG)
+
+    assert opts["noplaylist"] is True
+    assert opts["playlistend"] == MAX_PLAYLIST_ITEMS
+    assert opts["paths"] == {"home": "C:/100%(id)s"}
+    assert opts["outtmpl"] == "%(title).150B.%(ext)s"

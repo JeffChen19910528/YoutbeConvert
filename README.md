@@ -20,7 +20,7 @@
 ### 第一次使用
 
 1. 確認已安裝 Python（可至 [python.org](https://python.org) 下載）
-2. 雙擊執行 `install.bat` 安裝套件
+2. 雙擊執行 `install.bat`（會在專案內建立 `.venv` 並安裝套件）
 3. 雙擊 `啟動.bat` 開啟程式
 
 ### 日常使用
@@ -62,7 +62,13 @@
 3. 選擇格式與畫質
 4. 點擊「選擇資料夾」設定儲存位置（預設為 `~/Downloads`）
 5. 點擊「開始下載」
-6. 等待進度條完成，彈出視窗即代表下載成功
+6. 等待進度條完成，彈出視窗即代表下載成功（下載中可按「取消下載」）
+
+### 限制
+
+- 只接受 `http`／`https` 網址，不接受本機或內部網路位址
+- 影片網址若附帶播放清單參數，只下載該影片
+- 播放清單網址單次最多下載 50 個項目
 
 ---
 
@@ -100,14 +106,19 @@ bash build_unix.sh
 youtbeConvert/
 ├── app.py                    # 進入點（供 啟動.bat / PyInstaller 使用）
 ├── ytdownloader/              # 主程式套件
-│   ├── main.py                # 啟動流程：安裝依賴 → 建立下載器 → 啟動 UI
+│   ├── main.py                # 啟動流程：檢查依賴 → 建立下載器 → 啟動 UI
 │   ├── ui.py                  # Tkinter 圖形介面
 │   ├── downloader.py          # 下載邏輯核心（不依賴 UI，可獨立測試）
-│   ├── ffmpeg_utils.py        # 套件安裝檢查、ffmpeg 路徑解析
+│   ├── job.py                 # 背景下載工作：執行緒、進度、取消
+│   ├── validation.py          # 網址檢查
+│   ├── ffmpeg_utils.py        # 套件版本檢查、ffmpeg 路徑解析
 │   ├── constants.py           # 格式／畫質等共用常數
 │   └── theme.py                # UI 顏色主題
 ├── tests/                     # 單元測試（pytest）
-│   └── test_downloader.py
+│   ├── test_downloader.py
+│   ├── test_job.py
+│   ├── test_validation.py
+│   └── test_dependencies.py
 ├── app.spec                  # PyInstaller 打包設定
 ├── requirements.txt           # Python 套件清單
 ├── install.bat                # 一鍵安裝腳本
@@ -117,7 +128,7 @@ youtbeConvert/
 └── README.md                  # 本說明文件
 ```
 
-各模組職責單一、彼此低耦合：`downloader.py` 不匯入任何 UI 相關套件，因此可在無圖形介面環境下被測試與重複使用；`ui.py` 透過建構子注入 `VideoDownloader`，不直接處理 yt-dlp 細節。
+各模組職責單一、彼此低耦合：`downloader.py` 不匯入任何 UI 相關套件，因此可在無圖形介面環境下被測試與重複使用；`ui.py` 透過建構子注入 `VideoDownloader`，不直接處理 yt-dlp 細節。下載執行緒不呼叫任何 Tk 方法，只更新 `DownloadJob` 的最新進度，由 UI 每 100ms 讀取一次。
 
 ### 執行測試
 
@@ -142,13 +153,13 @@ python -m pytest tests/ -v
 
 **Q：下載失敗，顯示錯誤訊息？**
 - 確認網址正確且影片未設為私人或地區限制
-- 嘗試更新 yt-dlp：`pip install -U yt-dlp`
+- 重新執行 `install.bat` 更新 yt-dlp
 
 **Q：MP4 下載後沒有聲音？**
 - 這是正常現象，ffmpeg 正在合併影像與音訊串流，請等待後處理完成
 
 **Q：要如何更新程式？**
-- 只需更新 yt-dlp 套件即可：`pip install -U yt-dlp`
+- 重新執行 `install.bat`；若使用打包的 exe，更新後需重新打包
 
 ---
 

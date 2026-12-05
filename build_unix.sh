@@ -3,6 +3,8 @@
 # 用法：bash build_unix.sh
 
 set -e
+# 一定要先切到腳本所在目錄，下面的 rm -rf 才不會刪到別處的 dist／build
+cd "$(dirname "$0")"
 
 echo "===================================="
 echo " YouTube 下載器 — 打包工具 (Unix)"
@@ -22,39 +24,18 @@ fi
 echo "使用 Python：$($PY --version)"
 echo
 
-# 確認套件
 echo "[1/3] 安裝套件..."
-$PY -m pip install yt-dlp imageio-ffmpeg pyinstaller -q
+[ -x .venv/bin/python ] || $PY -m venv .venv
+.venv/bin/python -m pip install -q -U -r requirements.txt pyinstaller
 
-# 清除舊版本
 echo "[2/3] 清除舊版本..."
 rm -rf dist build
 
-# 打包
+# 打包設定全部在 app.spec（使用 spec 檔時 PyInstaller 不接受 --onefile 等參數）
 echo "[3/3] 開始打包..."
+.venv/bin/python -m PyInstaller app.spec
 
-# macOS 打包為 .app
-if [[ "$OSTYPE" == "darwin"* ]]; then
-    $PY -m PyInstaller app.spec \
-        --name "YouTube下載器" \
-        --windowed \
-        --onefile \
-        --collect-all imageio_ffmpeg
-    echo
-    echo "===================================="
-    echo " 打包完成！"
-    echo " 執行檔：dist/YouTube下載器"
-    echo " (macOS 可另用 --windowed 產生 .app)"
-    echo "===================================="
-else
-    # Linux
-    $PY -m PyInstaller app.spec \
-        --name "YouTube下載器" \
-        --onefile \
-        --collect-all imageio_ffmpeg
-    echo
-    echo "===================================="
-    echo " 打包完成！"
-    echo " 執行檔：dist/YouTube下載器"
-    echo "===================================="
-fi
+echo
+echo "===================================="
+echo " 打包完成！執行檔：dist/YouTube下載器"
+echo "===================================="

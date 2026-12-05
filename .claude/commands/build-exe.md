@@ -2,11 +2,7 @@
 
 1. 確認目前作業系統（Windows / macOS / Linux）
 
-2. 確認以下套件已安裝：
-   - yt-dlp
-   - imageio-ffmpeg
-   - pyinstaller
-   若缺少，執行安裝指令。
+2. 確認專案的 `.venv` 已安裝 `requirements.txt` 與 pyinstaller（打包腳本會自動處理）。
 
 3. 確認 `app.spec` 中的 ffmpeg 路徑是否正確：
    執行 `python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"`
@@ -15,7 +11,7 @@
 4. 清除舊的建置產物（dist/、build/ 目錄）
 
 5. 執行打包：
-   - Windows：執行 `build_windows.bat` 或 `python -m PyInstaller app.spec`
+   - Windows：執行 `build_windows.bat` （手動打包用 `.venv/Scripts/python.exe -m PyInstaller app.spec`）
    - macOS/Linux：執行 `bash build_unix.sh`
 
 6. 確認 `dist/` 目錄中產生執行檔，並回報檔案大小。

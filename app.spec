@@ -28,6 +28,8 @@ a = Analysis(
         "ytdownloader.main",
         "ytdownloader.ui",
         "ytdownloader.downloader",
+        "ytdownloader.job",
+        "ytdownloader.validation",
         "ytdownloader.ffmpeg_utils",
         "ytdownloader.constants",
         "ytdownloader.theme",
@@ -52,7 +54,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,           # UPX 壓縮容易觸發防毒誤判
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,       # 不顯示黑色命令視窗
